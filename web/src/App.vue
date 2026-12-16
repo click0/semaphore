@@ -1369,6 +1369,9 @@ const LANGUAGES = {
   tr: {
     title: 'Türkçe',
   },
+  uk: {
+    title: 'Українська',
+  },
 };
 
 function getLangInfo(locale) {
@@ -1531,7 +1534,7 @@ export default {
 
     // The browser upper-cases labels by the language of the document (Turkish needs the dotted
     // İ there), and screen readers read the page in it. A locale without messages of its own,
-    // such as tr_tr from the browser, shows the fallback language, so the document names that.
+    // such as sv_se from the browser, shows the fallback language, so the document names that.
     '$i18n.locale': {
       handler(locale) {
         const { availableLocales, fallbackLocale } = this.$i18n;
