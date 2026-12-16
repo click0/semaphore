@@ -412,7 +412,7 @@ terraform {
 ролями та колекціями, встановленими раніше. Використовуйте це, коли залежності встановлюються
 іншим способом або встановлення повільне і непотрібне.
 
-## Role install args {#templateForm-galaxyRoleArgs}
+## Аргументи встановлення ролей {#templateForm-galaxyRoleArgs}
 
 У розділі **Galaxy install options**. Аргументи, які додаються до `ansible-galaxy role install`,
 по одному на чип, наприклад `--ignore-certs` або `--server=https://galaxy.example.com`. Semaphore
@@ -423,8 +423,8 @@ terraform {
 
 У розділі **Galaxy install options**. Аргументи, які додаються до
 `ansible-galaxy collection install`, по одному на чип, наприклад `--pre` або `--upgrade`. Діє те
-саме правило, що й для **Role install args**: `--token`, `--api-key`, `-p` і `--collections-path`
-не приймаються.
+саме правило, що й для **Аргументи встановлення ролей**: `--token`, `--api-key`, `-p` і
+`--collections-path` не приймаються.
 
 ## Пропустити встановлення Galaxy {#templateForm-allowOverrideSkipGalaxyInstall}
 
