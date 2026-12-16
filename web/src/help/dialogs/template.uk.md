@@ -87,16 +87,16 @@ Semaphore оновлює свою копію репозиторію і вико�
 - **Bash**, **Python**, **PowerShell** та інші застосунки: **Script Filename**, скрипт для
   виконання. Поле обов’язкове. Скрипт виконується в корені репозиторію.
 
-## Different working directory {#templateForm-workingDirectoryToggle}
+## Інший робочий каталог {#templateForm-workingDirectoryToggle}
 
 Відображається для шаблонів Ansible.
 
 Запускає `ansible-playbook` в іншому каталозі, ніж корінь репозиторію. Встановіть прапорець, щоб
-показати поле **Working directory**. Зніміть його, щоб знову виконувати в корені.
+показати поле **Робочий каталог**. Зніміть його, щоб знову виконувати в корені.
 
-## Working directory {#templateForm-workingDirectory}
+## Робочий каталог {#templateForm-workingDirectory}
 
-Відображається, коли встановлено **Different working directory**. Обов’язкове поле.
+Відображається, коли встановлено **Інший робочий каталог**. Обов’язкове поле.
 
 Каталог, у якому запускаються `ansible-playbook` і `ansible-galaxy`, як шлях від кореня
 репозиторію, наприклад `ansible`. Використовуйте його, коли `ansible.cfg` проєкту лежить у
@@ -406,7 +406,7 @@ terraform {
 `collections/requirements.yml` поруч із playbook і в корені репозиторію і виконує встановлення,
 лише якщо файл змінився після останнього завдання.
 
-## Skip Galaxy install {#templateForm-skipGalaxyInstall}
+## Пропустити встановлення Galaxy {#templateForm-skipGalaxyInstall}
 
 У розділі **Galaxy install options**. Пропускає встановлення Galaxy: playbook виконується з
 ролями та колекціями, встановленими раніше. Використовуйте це, коли залежності встановлюються
@@ -426,8 +426,8 @@ terraform {
 саме правило, що й для **Role install args**: `--token`, `--api-key`, `-p` і `--collections-path`
 не приймаються.
 
-## Skip Galaxy install {#templateForm-allowOverrideSkipGalaxyInstall}
+## Пропустити встановлення Galaxy {#templateForm-allowOverrideSkipGalaxyInstall}
 
 У розділі **Galaxy install options**, у **Prompts**. Дозволяє користувачеві під час запуску
 завдання вибрати, чи пропускати встановлення Galaxy. Вибір завдання перемагає
-**Skip Galaxy install** шаблону.
+**Пропустити встановлення Galaxy** шаблону.
