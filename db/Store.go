@@ -43,9 +43,8 @@ func ObjectToJSON(obj any) *string {
 }
 
 type OwnershipFilter struct {
-	WithoutOwnerOnly bool
-	TemplateID       *int
-	EnvironmentID    *int
+	TemplateID    *int
+	EnvironmentID *int
 }
 
 type RetrieveQueryParams struct {
@@ -81,6 +80,9 @@ type ObjectReferrers struct {
 	HostConfigs       []ObjectReferrer `json:"host_configs"`
 
 	InventorySources []ObjectReferrer `json:"inventory_sources"`
+
+	// Environments lists the variable groups which keep their secrets in a secret storage.
+	Environments []ObjectReferrer `json:"environments"`
 }
 
 type IntegrationReferrers struct {
@@ -287,8 +289,21 @@ type TemplateManager interface {
 	GetTemplates(projectID int, filter TemplateFilter, params RetrieveQueryParams) ([]Template, error)
 	GetTemplatesWithPermissions(projectID int, userID int, filter TemplateFilter, params RetrieveQueryParams) ([]TemplateWithPerms, error)
 	GetTemplateRefs(projectID int, templateID int) (ObjectReferrers, error)
+	// CreateTemplate attaches a workspace template to the workspace it is
+	// created with as its default: its tasks run there, so the workspace is
+	// one of its workspaces.
 	CreateTemplate(template Template) (Template, error)
+	// UpdateTemplate attaches a workspace template to the workspace it is
+	// saved with as its default, in the transaction that writes the template.
 	UpdateTemplate(template Template) error
+	// SetTemplateInventory makes the inventory the default one of the
+	// template and writes nothing else of it. A workspace template takes only
+	// a workspace it is attached to, checked while the row of the template is
+	// locked: a detach can not take the workspace away between the check and
+	// the write. It returns ErrNotFound when the project has no such template
+	// or inventory, and a validation error when the workspace is not
+	// attached.
+	SetTemplateInventory(projectID, templateID, inventoryID int) error
 	GetTemplate(projectID int, templateID int) (Template, error)
 	GetTemplateByName(projectID int, name string) (Template, error)
 	DeleteTemplate(projectID int, templateID int) error
@@ -312,44 +327,60 @@ type TemplateManager interface {
 type InventoryManager interface {
 	GetInventory(projectID int, inventoryID int) (Inventory, error)
 	GetInventoryRefs(projectID int, inventoryID int) (ObjectReferrers, error)
+	// GetInventories with params.Ownership.TemplateID returns the inventories
+	// attached to the template
 	GetInventories(projectID int, params RetrieveQueryParams, types []InventoryType) ([]Inventory, error)
 	// UpdateInventory leaves the variables as they are
 	UpdateInventory(inventory Inventory) error
 	SetInventoryVariables(projectID, inventoryID int, variables string) error
 	CreateInventory(inventory Inventory) (Inventory, error)
 	DeleteInventory(projectID int, inventoryID int) error
+
+	// AttachTemplateInventory attaches an inventory to a template, next to
+	// the other templates attached to it; attaching twice changes nothing. It
+	// returns ErrNotFound when the project has no such template or inventory.
+	AttachTemplateInventory(projectID, templateID, inventoryID int) error
+	// DetachTemplateInventory returns ErrNotFound when the inventory is not
+	// attached to the template, and a validation error when it is the default
+	// workspace of a workspace template. The default is the stored one, read
+	// while the row of the template is locked: a request that makes the
+	// workspace the default can not come between the check and the detach.
+	DetachTemplateInventory(projectID, templateID, inventoryID int) error
+	IsTemplateInventoryAttached(projectID, templateID, inventoryID int) (bool, error)
+	// GetInventoriesWithAttachments reads every inventory of the project and
+	// the inventories attached to its templates as one state: an attach or a
+	// delete of an inventory can not come between the two.
+	GetInventoriesWithAttachments(projectID int) (InventoriesWithAttachments, error)
 }
 
-// McpServerManager handles the MCP servers of InventoryMcp inventories and
-// their tokens. Every method is scoped by the project of the inventory, so an
-// ID taken from a request never reaches a server of another project.
+// McpServerManager handles the MCP servers of InventoryMcp inventories. Every
+// method is scoped by the project of the inventory, so an ID taken from a
+// request never reaches a server or a secret of another project.
+//
+// The methods that write servers accept as McpServer.TokenKeyID only a shared
+// key of type "string" of the same project. The key itself is never changed:
+// it stays when its server is deleted, and can not be deleted while a server
+// refers to it.
 type McpServerManager interface {
-	// GetMcpServers returns the servers of an inventory, with HasToken filled.
+	// GetMcpServers returns the servers of an inventory.
 	GetMcpServers(projectID int, inventoryID int) ([]McpServer, error)
-	// GetMcpServerTokens returns the token keys of the servers of an inventory,
-	// each with McpID set. The secret is still encrypted. Never pair them
-	// with the result of GetMcpServers: an edit between the two reads would
-	// give a server's old URL the new token. Use GetMcpServersWithTokens.
-	GetMcpServerTokens(projectID int, inventoryID int) ([]AccessKey, error)
 	// GetMcpServersWithTokens returns the servers of an inventory, each with
 	// the key of its token, read by one statement and so from one snapshot of
-	// the database. The secret is still encrypted.
+	// the database: with a separate read of the keys, an edit in between would
+	// give a server's old URL the new token. The secret is still encrypted.
 	GetMcpServersWithTokens(projectID int, inventoryID int) ([]McpServerWithToken, error)
-	// SetMcpServers replaces the servers of an inventory and applies the token
-	// changes in one transaction: a listed server with an ID is updated, one
-	// without an ID is created, a server missing from the list is deleted
-	// together with its token. It returns the stored servers.
-	SetMcpServers(projectID int, inventoryID int, changes []McpServerChange) ([]McpServer, error)
+	// SetMcpServers replaces the servers of an inventory in one transaction: a
+	// listed server with an ID is updated, one without an ID is created, a
+	// server missing from the list is deleted. It returns the stored servers.
+	SetMcpServers(projectID int, inventoryID int, servers []McpServer) ([]McpServer, error)
 	// CreateMcpInventory creates an InventoryMcp inventory together with its
-	// servers and tokens in one transaction: either all of it is stored or
-	// nothing is.
-	CreateMcpInventory(inventory Inventory, changes []McpServerChange) (Inventory, []McpServer, error)
+	// servers in one transaction: either all of it is stored or nothing is.
+	CreateMcpInventory(inventory Inventory, servers []McpServer) (Inventory, []McpServer, error)
 	// UpdateMcpInventory updates an InventoryMcp inventory and replaces its
 	// servers in one transaction, like SetMcpServers. An inventory of another
 	// type is not found: the type can not be switched to mcp. It returns the
-	// stored servers and the number of tokens deleted together with the
-	// servers missing from the list, counted in the same transaction.
-	UpdateMcpInventory(inventory Inventory, changes []McpServerChange) (servers []McpServer, removedTokens int, err error)
+	// stored servers.
+	UpdateMcpInventory(inventory Inventory, servers []McpServer) ([]McpServer, error)
 }
 
 // InventoryHostListParams selects a page of the hosts of a managed inventory
@@ -463,7 +494,6 @@ type GetAccessKeyOptions struct {
 	StorageID       *int
 	SourceStorageID *int
 	TaskID          *int
-	McpID           *int
 }
 
 // Validate ensures that querying keys of an owned type always includes the
@@ -484,8 +514,6 @@ func (o GetAccessKeyOptions) Validate() error {
 		value, name = o.StorageID, "storage_id"
 	case AccessKeyTaskSecret:
 		value, name = o.TaskID, "task_id"
-	case AccessKeyMcp:
-		value, name = o.McpID, "mcp_id"
 	default:
 		return nil
 	}
@@ -721,6 +749,18 @@ type SecretStorageRepository interface {
 	DeleteSecretStorage(projectID int, storageID int) error
 }
 
+// SecretStorageTx keeps credential lookups and deletions on the locked connection.
+type SecretStorageTx interface {
+	SecretStorageRepository
+	AccessKeyManager
+	HostConfigManager
+}
+
+type SecretStorageManager interface {
+	SecretStorageRepository
+	WithSecretStorageLock(projectID, storageID int, fn func(SecretStorageTx) error) error
+}
+
 type SecretSyncRepository interface {
 	// GetSyncEnabledSecretSyncs returns every sync config (storage-level
 	// and env-scoped) that is enabled with a positive interval.
@@ -824,7 +864,7 @@ type Store interface {
 	ViewManager
 	RunnerManager
 	EventManager
-	SecretStorageRepository
+	SecretStorageManager
 	SecretSyncRepository
 	RoleRepository
 	AuditEventManager
@@ -911,7 +951,6 @@ var InventoryProps = ObjectProps{
 	ReferringColumnSuffix: "inventory_id",
 	SortableColumns:       []string{"name"},
 	DefaultSortingColumn:  "name",
-	Ownerships:            []*ObjectProps{&TemplateProps},
 }
 
 var RepositoryProps = ObjectProps{
@@ -1150,14 +1189,6 @@ func ValidateInventory(store Store, inventory *Inventory) (err error) {
 
 	if inventory.BecomeKeyID != nil {
 		_, err = store.GetAccessKey(inventory.ProjectID, *inventory.BecomeKeyID)
-	}
-
-	if err != nil {
-		return
-	}
-
-	if inventory.TemplateID != nil {
-		_, err = store.GetTemplate(inventory.ProjectID, *inventory.TemplateID)
 	}
 
 	if err != nil {
